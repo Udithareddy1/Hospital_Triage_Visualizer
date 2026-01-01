@@ -1,0 +1,177 @@
+import heapq
+import tkinter as tk
+import time
+import threading
+import random
+from tkinter import simpledialog, messagebox
+
+# Pastel colors for patients
+PASTEL_COLORS = ["#FFB6C1", "#FFDAB9", "#E6E6FA", "#B0E0E6", "#F5DEB3", "#98FB98"]
+
+class HospitalTriage:
+    def __init__(self):
+        self.queue = []
+        self.patient_count = 0
+        self.log_file = open("triage_log.txt", "a")
+
+        # Create tkinter window
+        self.root = tk.Tk()
+        self.root.title("🏥 Cute Hospital Triage Visualizer")
+        self.root.geometry("900x500")
+        self.root.configure(bg="#FDF6F0")  
+
+        # Title + subtitle
+        title = tk.Label(self.root, text="💖 Hospital Triage System 💖", 
+                         font=("Comic Sans MS", 22, "bold"), bg="#FDF6F0", fg="#FF69B4")
+        title.pack(pady=(15,0))
+        subtitle = tk.Label(self.root, text="Because every patient matters 🩺✨", 
+                            font=("Arial", 12, "italic"), bg="#FDF6F0", fg="#555")
+        subtitle.pack(pady=(0,15))
+
+        # Main container with 2 panels
+        main_frame = tk.Frame(self.root, bg="#FDF6F0")
+        main_frame.pack(fill="both", expand=True, padx=20, pady=10)
+
+        # LEFT panel (Waiting Room + Patients)
+        left_panel = tk.Frame(main_frame, bg="#FAF3E0", bd=3, relief="ridge")
+        left_panel.place(relx=0.02, rely=0.05, relwidth=0.6, relheight=0.9)
+
+        tk.Label(left_panel, text="💺 Waiting Room", 
+                 font=("Arial", 14, "bold"), bg="#FAF3E0", fg="#8B008B").pack(pady=10)
+
+        self.canvas = tk.Canvas(left_panel, width=500, height=300, bg="#FFFDF6", highlightthickness=0, bd=2, relief="groove")
+        self.canvas.pack(pady=10)
+
+        # Patient tracking
+        self.patient_positions = {}
+        self.treatment_room = None
+
+        # RIGHT panel (Controls + Treatment Room)
+        right_panel = tk.Frame(main_frame, bg="#FFF5F7", bd=3, relief="ridge")
+        right_panel.place(relx=0.65, rely=0.05, relwidth=0.33, relheight=0.9)
+
+        tk.Label(right_panel, text="🩺 Treatment Room", 
+                 font=("Arial", 14, "bold"), bg="#FFF5F7", fg="#006400").pack(pady=10)
+
+        self.treat_canvas = tk.Canvas(right_panel, width=220, height=120, bg="#E0FFF0", bd=2, relief="groove")
+        self.treat_canvas.pack(pady=5)
+
+        # Buttons box
+        btn_box = tk.Frame(right_panel, bg="#FFF5F7")
+        btn_box.pack(pady=15)
+
+        self.status = tk.Label(right_panel, text="Patients in queue: 0", font=("Arial", 11), bg="#FFF5F7", fg="black")
+        self.status.pack(side="bottom", pady=10)
+
+        # Buttons
+        tk.Button(btn_box, text="➕ Add Patient", command=self.safe_add_patient, 
+                  font=("Arial", 11, "bold"), bg="#FFB6C1", width=16).grid(row=0, column=0, pady=4)
+        tk.Button(btn_box, text="❤️ Treat Patient", command=self.treat_patient, 
+                  font=("Arial", 11, "bold"), bg="#90EE90", width=16).grid(row=1, column=0, pady=4)
+        tk.Button(btn_box, text="✨ Update Priority", command=self.safe_update_priority, 
+                  font=("Arial", 11, "bold"), bg="#FFD700", width=16).grid(row=2, column=0, pady=4)
+        tk.Button(btn_box, text="🚪 Exit", command=self.close_log, 
+                  font=("Arial", 11, "bold"), bg="#FF6347", width=16).grid(row=3, column=0, pady=4)
+
+    def add_patient(self, name, condition, priority):
+        self.patient_count += 1
+        patient_id = self.patient_count
+        heapq.heappush(self.queue, (priority, patient_id, name, condition))
+
+        # Position patients in waiting room
+        x = 60 + (len(self.queue) - 1) * 70
+        y = 150
+        color = random.choice(PASTEL_COLORS)  
+        card = self.canvas.create_rectangle(x-30, y-30, x+30, y+30, fill=color, outline="black", width=2)
+        self.canvas.create_text(x, y-10, text=name, font=("Arial", 9, "bold"), tags=f"text{patient_id}")
+        self.canvas.create_text(x, y+10, text=f"P{priority}", font=("Arial", 8), tags=f"text{patient_id}")
+        self.patient_positions[patient_id] = card
+
+        self.status.config(text=f"Patients in queue: {len(self.queue)}")
+        self.root.update()
+
+    def treat_patient(self):
+        if not self.queue:
+            messagebox.showinfo("Info", "No patients in queue!")
+            return
+        priority, patient_id, name, condition = heapq.heappop(self.queue)
+
+        card = self.patient_positions.pop(patient_id)
+        if self.treatment_room:
+            self.treat_canvas.delete(self.treatment_room)
+
+        # Animate movement
+        for _ in range(15):
+            self.canvas.move(card, (120 - self.canvas.coords(card)[0]) / 15, 
+                                   (60 - self.canvas.coords(card)[1]) / 15)
+            self.root.update()
+            time.sleep(0.05)
+
+        # Place patient in treatment room
+        self.canvas.delete(card)
+        self.treatment_room = self.treat_canvas.create_rectangle(70, 40, 150, 80, fill="#ADD8E6", outline="black")
+        self.treat_canvas.create_text(110, 60, text=f"{name}\nP{priority}", font=("Arial", 9))
+
+        self.redraw_queue()
+        self.status.config(text=f"Patients in queue: {len(self.queue)}")
+
+    def redraw_queue(self):
+        self.canvas.delete("all")
+        self.patient_positions.clear()
+
+        for i, (priority, pid, name, _) in enumerate(self.queue):
+            x = 60 + i * 70
+            y = 150
+            color = random.choice(PASTEL_COLORS)
+            card = self.canvas.create_rectangle(x-30, y-30, x+30, y+30, fill=color, outline="black", width=2)
+            self.canvas.create_text(x, y-10, text=name, font=("Arial", 9, "bold"), tags=f"text{pid}")
+            self.canvas.create_text(x, y+10, text=f"P{priority}", font=("Arial", 8), tags=f"text{pid}")
+            self.patient_positions[pid] = card
+        self.root.update()
+
+    def update_priority(self, patient_name, new_priority):
+        new_queue = []
+        found = False
+        while self.queue:
+            priority, pid, name, condition = heapq.heappop(self.queue)
+            if name == patient_name:
+                heapq.heappush(new_queue, (new_priority, pid, name, condition))
+                found = True
+            else:
+                heapq.heappush(new_queue, (priority, pid, name, condition))
+        self.queue = new_queue
+        if not found:
+            messagebox.showerror("Error", f"{patient_name} not found")
+        else:
+            self.redraw_queue()
+            self.status.config(text=f"Patients in queue: {len(self.queue)}")
+
+    def safe_add_patient(self):
+        name = simpledialog.askstring("Input", "Patient Name:", parent=self.root)
+        if not name: return
+        condition = simpledialog.askstring("Input", "Condition:", parent=self.root)
+        if not condition: return
+        priority = simpledialog.askinteger("Input", "Priority (1-10, lower is urgent):", 
+                                           parent=self.root, minvalue=1, maxvalue=10)
+        if priority is None: return
+        self.add_patient(name, condition, priority)
+
+    def safe_update_priority(self):
+        name = simpledialog.askstring("Input", "Patient Name:", parent=self.root)
+        if not name: return
+        priority = simpledialog.askinteger("Input", "New Priority (1-10):", 
+                                           parent=self.root, minvalue=1, maxvalue=10)
+        if priority is None: return
+        self.update_priority(name, priority)
+
+    def close_log(self):
+        self.log_file.close()
+        self.root.destroy()
+
+def run_gui():
+    triage = HospitalTriage()
+    triage.root.mainloop()
+
+# Run in separate thread if in Jupyter
+gui_thread = threading.Thread(target=run_gui)
+gui_thread.start()
